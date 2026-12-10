@@ -1,5 +1,7 @@
 # Task: anomaly chart on the nutrient node
 
+The existing exports are already scored without the board. That result is in `IMPLEMENTATION.md` and `results/scored/`. The steps below are for when the firmware is available.
+
 The model is already chosen. It is one exponentially weighted moving average. The code is in `firmware/hydro_node/` (`hydro_node.ino`, `detector.c`, `detector.h`, `winner.h`). Do not swap in another algorithm.
 
 The boards already post to `hydroponics.bitnbolt.in`. Do not build a new logger. Score the same reading the node already sends.
