@@ -1,0 +1,10 @@
+{
+  "model": "ewma",
+  "recall": 0.47420634920634924,
+  "chance_window": 0.125,
+  "skill": 0.34920634920634924,
+  "median_delay": 0.0,
+  "clean_far": 0.007675798604236279,
+  "state_bytes": 1060,
+  "rule": "eligible: clean false-alarm rate <= 0.02 and skill > 0, then highest skill"
+}
