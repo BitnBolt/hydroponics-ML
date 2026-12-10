@@ -32,6 +32,101 @@ FAULTS = (
 )
 FAULT_LEN = 40
 N_ONSETS = 8
+GAP_S = 600
+MIN_RUN = 600
+MAX_RUNS = 4
+
+
+def _longest_runs(frame: pd.DataFrame) -> list[pd.DataFrame]:
+    """Split on gaps longer than 10 minutes and keep the longest stretches."""
+    dt = frame["createdAt"].diff().dt.total_seconds().fillna(0)
+    block = (dt > GAP_S).cumsum()
+    runs = [g for _, g in frame.groupby(block, sort=False) if len(g) >= MIN_RUN]
+    runs.sort(key=len, reverse=True)
+    return runs[:MAX_RUNS]
+
+
+def _piece(run: pd.DataFrame, columns: list[str]) -> dict:
+    dt = run["createdAt"].diff().dt.total_seconds()
+    return {
+        "X": run[columns].to_numpy(np.float32),
+        "median_dt_s": float(dt.median()),
+        "start": str(run["createdAt"].iloc[0]),
+        "end": str(run["createdAt"].iloc[-1]),
+    }
+
+
+def load_own_nodes() -> list[dict]:
+    """BitnBolt nutrient and climate logs. Dead and derived channels stay out."""
+    nf = pd.read_csv(
+        DATA_OWN / "test.nfads.csv",
+        usecols=["ec", "ph", "waterTemp", "createdAt"],
+        low_memory=False,
+    )
+    nf["createdAt"] = pd.to_datetime(nf["createdAt"], utc=True, errors="coerce")
+    nf["ec"] = pd.to_numeric(nf["ec"], errors="coerce")
+    nf["ph"] = pd.to_numeric(nf["ph"], errors="coerce")
+    nf["waterTemp"] = pd.to_numeric(nf["waterTemp"], errors="coerce")
+    ph_nonzero = int((nf["ph"].fillna(0) != 0).sum())
+    nf = nf.dropna(subset=["createdAt", "ec", "waterTemp"]).sort_values("createdAt")
+    # -127 is the disconnected DS18B20 reading. Negative EC is not a concentration.
+    nf = nf[(nf["ec"] >= 0) & (nf["ec"] < 20000) & (nf["waterTemp"] > -5) & (nf["waterTemp"] < 60)]
+    nf_runs = _longest_runs(nf)
+    nf_channels = ["ec", "waterTemp"]
+
+    em = pd.read_csv(
+        DATA_OWN / "test.ems.csv",
+        usecols=["dht22Temp", "dht22Moisture", "oxygen", "pressure", "carbonDioxide", "createdAt"],
+        low_memory=False,
+    )
+    em["createdAt"] = pd.to_datetime(em["createdAt"], utc=True, errors="coerce")
+    for col in ("dht22Temp", "dht22Moisture", "oxygen", "pressure", "carbonDioxide"):
+        em[col] = pd.to_numeric(em[col], errors="coerce")
+    em = em.dropna(subset=["createdAt"]).sort_values("createdAt")
+    co2_n = int(em["carbonDioxide"].notna().sum())
+    ox = em["oxygen"].dropna()
+    ox_zero = float((ox == 0).mean()) if len(ox) else 1.0
+    em = em.dropna(subset=["dht22Temp", "dht22Moisture", "pressure"])
+    em = em[(em["dht22Temp"] > 0) & (em["dht22Temp"] < 60)]
+    em = em[(em["dht22Moisture"] >= 0) & (em["dht22Moisture"] <= 100)]
+    em = em[(em["pressure"] > 1000) & (em["pressure"] < 150000)]
+    em_runs = _longest_runs(em)
+    em_channels = ["dht22Temp", "dht22Moisture", "pressure"]
+
+    nodes = []
+    if nf_runs:
+        pieces = [_piece(r, nf_channels) for r in nf_runs]
+        nodes.append(
+            {
+                "name": "bitnbolt_nfads",
+                "role": (
+                    "BitnBolt nutrient node, longest continuous stretches of the existing export. "
+                    f"TDS is left out because it is calculated from EC. pH is left out "
+                    f"({ph_nonzero} non-zero sample). "
+                    "waterFlow and the pump flags are left out. Rows with water temperature at -127 "
+                    "or a negative EC are left out."
+                ),
+                "citation": "test.nfads.csv from hydroponics.bitnbolt.in.",
+                "channels": nf_channels,
+                "pieces": pieces,
+            }
+        )
+    if em_runs:
+        pieces = [_piece(r, em_channels) for r in em_runs]
+        nodes.append(
+            {
+                "name": "bitnbolt_ems",
+                "role": (
+                    "BitnBolt climate node, longest continuous stretches of the existing export. "
+                    f"Carbon dioxide is left out ({co2_n} samples). Oxygen is left out "
+                    f"({ox_zero:.0%} of its readings are 0). Fan and pump flags are left out."
+                ),
+                "citation": "test.ems.csv from hydroponics.bitnbolt.in.",
+                "channels": em_channels,
+                "pieces": pieces,
+            }
+        )
+    return nodes
 
 
 def load_streams() -> list[dict]:
@@ -73,6 +168,32 @@ def load_streams() -> list[dict]:
             "channels": ["bh1750", "ldr", "tsl2591"],
             "X": lms_x,
         },
+    ] + load_own_nodes()
+
+
+def stream_matrices(stream: dict) -> list[dict]:
+    """One matrix per continuous stretch. A single series is a stretch of one."""
+    if "pieces" in stream:
+        out = []
+        for i, piece in enumerate(stream["pieces"], start=1):
+            out.append(
+                {
+                    "name": stream["name"],
+                    "stretch": f"{stream['name']}_{i}",
+                    "channels": stream["channels"],
+                    "X": piece["X"],
+                    "median_dt_s": piece["median_dt_s"],
+                }
+            )
+        return out
+    return [
+        {
+            "name": stream["name"],
+            "stretch": stream["name"],
+            "channels": stream["channels"],
+            "X": stream["X"],
+            "median_dt_s": float("nan"),
+        }
     ]
 
 
@@ -189,6 +310,7 @@ def evaluate_stream(stream: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
         far_rows.append(
             {
                 "dataset": stream["name"],
+                "stretch": stream.get("stretch", stream["name"]),
                 "model": det.name,
                 "clean_far": float(alarms.mean()),
                 "clean_alarms": int(alarms.sum()),
@@ -250,7 +372,9 @@ def choose_winner(far: pd.DataFrame, hits: pd.DataFrame) -> dict:
         .groupby("model")
         .mean()
     )
-    rate = far.groupby("model")["clean_far"].mean()
+    # Several stretches of one node share a dataset name. Average those first
+    # so the node counts once. One row per dataset leaves the average unchanged.
+    rate = far.groupby(["model", "dataset"])["clean_far"].mean().groupby("model").mean()
     nbytes = far.groupby("model")["state_bytes"].max()
     table = pd.DataFrame(
         {
@@ -316,18 +440,29 @@ def write_paper(streams, far, hits, table, winner) -> str:
     lines.append("## What was available")
     lines.append("")
     lines.append(
-        "This scored run did not use the nutrient or climate exports, so EC, "
-        "pump state, air temperature, humidity, oxygen, and pressure are not in the table. "
-        "The SmartHydroKit archive (doi:10.17632/wwrd59md8n.1) contains manuscript figures "
-        "and no sensor table, so it was not used. pH and TDS below come from a public pond "
-        "dataset in which those two sensors are separate instruments. That is different from "
-        "the BitnBolt nutrient node, where TDS is computed from the EC probe."
+        "The nutrient and climate exports are included as continuous stretches: a gap longer than "
+        "10 minutes starts a new stretch, and only the longest stretches with at least 600 rows "
+        "are scored. TDS is not a second nutrient sensor on this node. pH, water flow, carbon dioxide, "
+        "and oxygen are left out because those channels are stuck or almost empty in the export. "
+        "Pump, fan, and valve flags are left out. The SmartHydroKit archive "
+        "(doi:10.17632/wwrd59md8n.1) contains manuscript figures and no sensor table, so it was not used. "
+        "pH and TDS on the public pond file are separate instruments. That is different from the "
+        "BitnBolt nutrient node, where TDS is computed from the EC probe."
     )
     lines.append("")
     for s in streams:
-        lines.append(
-            f"- **{s['name']}** ({len(s['X'])} rows, channels {', '.join(s['channels'])}). {s['role']} {s['citation']}"
-        )
+        if "pieces" in s:
+            rows = sum(len(p["X"]) for p in s["pieces"])
+            dts = [p["median_dt_s"] for p in s["pieces"]]
+            med = float(np.median(dts))
+            lines.append(
+                f"- **{s['name']}** ({rows} rows across {len(s['pieces'])} stretches, "
+                f"median spacing {med:.1f} s, channels {', '.join(s['channels'])}). {s['role']} {s['citation']}"
+            )
+        else:
+            lines.append(
+                f"- **{s['name']}** ({len(s['X'])} rows, channels {', '.join(s['channels'])}). {s['role']} {s['citation']}"
+            )
     lines.append("")
     lines.append("## Detectors")
     lines.append("")
@@ -409,12 +544,13 @@ def write_paper(streams, far, hits, table, winner) -> str:
     lines.append("## What this does not show")
     lines.append("")
     lines.append(
-        "These streams are not the BitnBolt nutrient and climate logs. Pump-aware dosing, EC, and the "
-        "dead pH channel on the nutrient node are untested here. The pond file was published already "
-        "restricted to a normal operating band, so the model never had to ignore raw dropouts during "
-        "warm-up. The ESP32 sources implement the same recurrences in float32; the board itself was "
-        "not flashed. Half-space trees are in the comparison. They are included in the C port only if "
-        "they are the selected winner."
+        "The faults are still injected. The export has no labelled incident, so a hit is not a confirmed "
+        "farm event. Multi-day gaps are not crossed, because a gap of days would look like a sudden change. "
+        "The dead pH channel, the derived TDS value, the empty carbon-dioxide channel, and oxygen "
+        "(mostly stuck at 0) are not in the scored channels. The pond file was published already "
+        "restricted to a normal operating band. The ESP32 sources implement the same recurrences in "
+        "float32; the board itself was not flashed. Half-space trees are in the comparison. They are "
+        "included in the C port only if they are the selected winner."
     )
     lines.append("")
     return "\n".join(lines)
@@ -503,14 +639,19 @@ def main() -> None:
     streams = load_streams()
     used = []
     for stream in streams:
-        print(stream["name"], stream["X"].shape, flush=True)
-        if len(stream["X"]) < 600:
-            print("  skipped, fewer than 600 rows", flush=True)
-            continue
-        far, hits = evaluate_stream(stream)
-        far_parts.append(far)
-        hit_parts.append(hits)
-        used.append(stream)
+        stretches = stream_matrices(stream)
+        print(stream["name"], [s["X"].shape for s in stretches], flush=True)
+        ran = False
+        for stretch in stretches:
+            if len(stretch["X"]) < 600:
+                print("  skipped, fewer than 600 rows", stretch["stretch"], flush=True)
+                continue
+            far, hits = evaluate_stream(stretch)
+            far_parts.append(far)
+            hit_parts.append(hits)
+            ran = True
+        if ran:
+            used.append(stream)
     far = pd.concat(far_parts, ignore_index=True)
     hits = pd.concat(hit_parts, ignore_index=True)
     table, winner = choose_winner(far, hits)

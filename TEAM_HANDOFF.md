@@ -28,7 +28,7 @@ The boards already post to `hydroponics.bitnbolt.in`. Do not build a new logger.
 
 Climate (`/api/ems`) and light (`/api/lms`) use the same chart later, each on its own node.
 
-- Climate inputs: air temperature, humidity, oxygen, pressure, carbon dioxide.
+- Climate inputs: air temperature, humidity, pressure. Leave oxygen and carbon dioxide out until those sensors actually move. In the current export, oxygen is mostly 0 and carbon dioxide has two samples.
 - Light inputs: BH1750, LDR, TSL2591.
 
 On/off flags stay out of the chart on those nodes too.

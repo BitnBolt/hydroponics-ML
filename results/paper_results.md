@@ -6,11 +6,13 @@ The result of this study is which online detector, alone or as a small group, sh
 
 ## What was available
 
-This scored run did not use the nutrient or climate exports, so EC, pump state, air temperature, humidity, oxygen, and pressure are not in the table. The SmartHydroKit archive (doi:10.17632/wwrd59md8n.1) contains manuscript figures and no sensor table, so it was not used. pH and TDS below come from a public pond dataset in which those two sensors are separate instruments. That is different from the BitnBolt nutrient node, where TDS is computed from the EC probe.
+The nutrient and climate exports are included as continuous stretches: a gap longer than 10 minutes starts a new stretch, and only the longest stretches with at least 600 rows are scored. TDS is not a second nutrient sensor on this node. pH, water flow, carbon dioxide, and oxygen are left out because those channels are stuck or almost empty in the export. Pump, fan, and valve flags are left out. The SmartHydroKit archive (doi:10.17632/wwrd59md8n.1) contains manuscript figures and no sensor table, so it was not used. pH and TDS on the public pond file are separate instruments. That is different from the BitnBolt nutrient node, where TDS is computed from the EC probe.
 
 - **pond_ph_tds_temp** (118286 rows, channels water_pH, TDS, water_temp). Public aquaponic NFT pond. Independent pH, TDS, and water temperature. Siswanto et al., Mendeley Data, doi:10.17632/yd36bx6f8f.2, file pond_iot_2023.csv (filtered normal-operation table).
 - **lettuce_tds** (4320 rows, channels TDS). Public hydroponic lettuce nutrient series, one TDS channel, ESP32. Lena, Mendeley Data, doi:10.17632/kjkpy2zv7m.1.
 - **bitnbolt_lms** (1229 rows, channels bh1750, ldr, tsl2591). BitnBolt light node. Own log. No nutrient channels in this file. test.lms.csv recorded by the LMS node.
+- **bitnbolt_nfads** (33834 rows across 4 stretches, median spacing 4.2 s, channels ec, waterTemp). BitnBolt nutrient node, longest continuous stretches of the existing export. TDS is left out because it is calculated from EC. pH is left out (1 non-zero sample). waterFlow and the pump flags are left out. Rows with water temperature at -127 or a negative EC are left out. test.nfads.csv from hydroponics.bitnbolt.in.
+- **bitnbolt_ems** (8906 rows across 4 stretches, median spacing 11.7 s, channels dht22Temp, dht22Moisture, pressure). BitnBolt climate node, longest continuous stretches of the existing export. Carbon dioxide is left out (2 samples). Oxygen is left out (92% of its readings are 0). Fan and pump flags are left out. test.ems.csv from hydroponics.bitnbolt.in.
 
 ## Detectors
 
@@ -29,19 +31,19 @@ eligible: clean false-alarm rate <= 0.02 and skill > 0, then highest skill.
 
 | Model | Skill | Episode hit rate | Chance windows | Median delay (samples) | Clean false-alarm rate | State (bytes) |
 |---|---:|---:|---:|---:|---:|---:|
-| ewma | 0.349 | 0.474 | 0.125 | 0.0 | 0.0077 | 1060 |
-| zscore | 0.212 | 0.421 | 0.208 | 2.2 | 0.0048 | 1060 |
-| mahalanobis | 0.204 | 0.538 | 0.333 | 2.3 | 0.0195 | 1084 |
-| vote2_z_cusum_maha | 0.190 | 0.440 | 0.250 | 2.3 | 0.0075 | 3228 |
-| hst | 0.145 | 0.270 | 0.125 | 1.8 | 0.0146 | 8112 |
-| or_z_cusum_stuck | 0.101 | 0.685 | 0.583 | 4.0 | 0.3555 | 3204 |
-| or_z_cusum_stuck_maha | 0.095 | 0.762 | 0.667 | 1.3 | 0.3687 | 4288 |
-| cusum | 0.036 | 0.327 | 0.292 | 15.0 | 0.3366 | 1084 |
-| or_cusum_mahalanobis | 0.034 | 0.617 | 0.583 | 1.7 | 0.3529 | 2168 |
-| or_z_cusum | 0.018 | 0.518 | 0.500 | 1.7 | 0.3398 | 2144 |
-| stuck | 0.008 | 0.300 | 0.292 | 4.0 | 0.1109 | 1060 |
+| ewma | 0.383 | 0.558 | 0.175 | 0.0 | 0.0075 | 1060 |
+| mahalanobis | 0.346 | 0.646 | 0.300 | 1.4 | 0.0247 | 1084 |
+| vote2_z_cusum_maha | 0.273 | 0.561 | 0.287 | 1.4 | 0.0172 | 3228 |
+| zscore | 0.264 | 0.533 | 0.269 | 1.3 | 0.0188 | 1060 |
+| hst | 0.148 | 0.280 | 0.131 | 2.1 | 0.0241 | 8112 |
+| or_z_cusum_stuck_maha | 0.110 | 0.842 | 0.731 | 0.8 | 0.4665 | 4288 |
+| or_cusum_mahalanobis | 0.098 | 0.742 | 0.644 | 1.0 | 0.4401 | 2168 |
+| or_z_cusum_stuck | 0.094 | 0.775 | 0.681 | 2.4 | 0.4561 | 3204 |
+| or_z_cusum | 0.054 | 0.660 | 0.606 | 1.0 | 0.4338 | 2144 |
+| cusum | 0.023 | 0.435 | 0.412 | 7.5 | 0.4207 | 1084 |
+| stuck | -0.001 | 0.280 | 0.281 | 7.2 | 0.0907 | 1060 |
 
-**Selected for the ESP32 port:** `ewma` (skill 0.349, episode hit rate 0.474, chance windows 0.125, clean false-alarm rate 0.0077, median delay 0.0 samples, state 1060 bytes).
+**Selected for the ESP32 port:** `ewma` (skill 0.383, episode hit rate 0.558, chance windows 0.175, clean false-alarm rate 0.0075, median delay 0.0 samples, state 1060 bytes).
 
 This skill is below one half. The port is still the best candidate under the rule above, and it should not be described as a solved detector.
 
@@ -49,34 +51,34 @@ This skill is below one half. The port is still the best candidate under the rul
 
 | Model | bias_up | bias_down | drift_up | drift_down | precision | spike | stuck |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| cusum | 0.38 | 0.39 | 0.38 | 0.43 | 0.38 | 0.38 | 0.38 |
-| ewma | 0.57 | 0.68 | 0.43 | 0.43 | 0.45 | 0.80 | 0.12 |
-| hst | 0.32 | 0.43 | 0.30 | 0.43 | 0.38 | 0.38 | 0.12 |
-| mahalanobis | 0.50 | 0.57 | 0.54 | 0.62 | 0.59 | 0.77 | 0.18 |
-| or_cusum_mahalanobis | 0.52 | 0.66 | 0.54 | 0.71 | 0.75 | 0.79 | 0.52 |
-| or_z_cusum | 0.43 | 0.52 | 0.43 | 0.57 | 0.54 | 0.68 | 0.43 |
-| or_z_cusum_stuck | 0.61 | 0.70 | 0.52 | 0.66 | 0.62 | 0.71 | 0.95 |
-| or_z_cusum_stuck_maha | 0.68 | 0.80 | 0.62 | 0.79 | 0.80 | 0.82 | 0.95 |
-| stuck | 0.34 | 0.32 | 0.29 | 0.29 | 0.23 | 0.14 | 0.73 |
-| vote2_z_cusum_maha | 0.41 | 0.43 | 0.43 | 0.46 | 0.41 | 0.66 | 0.09 |
-| zscore | 0.39 | 0.41 | 0.39 | 0.45 | 0.36 | 0.66 | 0.05 |
+| cusum | 0.48 | 0.55 | 0.58 | 0.58 | 0.52 | 0.48 | 0.51 |
+| ewma | 0.84 | 0.88 | 0.52 | 0.54 | 0.58 | 0.94 | 0.14 |
+| hst | 0.32 | 0.33 | 0.32 | 0.33 | 0.24 | 0.43 | 0.11 |
+| mahalanobis | 0.81 | 0.85 | 0.85 | 0.88 | 0.68 | 0.90 | 0.21 |
+| or_cusum_mahalanobis | 0.83 | 0.90 | 0.87 | 0.92 | 0.86 | 0.94 | 0.65 |
+| or_z_cusum | 0.74 | 0.79 | 0.77 | 0.81 | 0.74 | 0.91 | 0.63 |
+| or_z_cusum_stuck | 0.81 | 0.85 | 0.81 | 0.86 | 0.78 | 0.92 | 0.88 |
+| or_z_cusum_stuck_maha | 0.88 | 0.94 | 0.90 | 0.94 | 0.88 | 0.95 | 0.90 |
+| stuck | 0.26 | 0.25 | 0.22 | 0.22 | 0.19 | 0.10 | 0.69 |
+| vote2_z_cusum_maha | 0.69 | 0.71 | 0.74 | 0.77 | 0.56 | 0.88 | 0.22 |
+| zscore | 0.66 | 0.68 | 0.68 | 0.71 | 0.48 | 0.88 | 0.21 |
 
 ### Recall by dataset
 
-| Model | bitnbolt_lms | lettuce_tds | pond_ph_tds_temp |
-|---|---:|---:|---:|
-| cusum | 0.00 | 0.12 | 0.86 |
-| ewma | 0.40 | 0.39 | 0.63 |
-| hst | 0.27 | 0.04 | 0.50 |
-| mahalanobis | 0.33 | 0.54 | 0.75 |
-| or_cusum_mahalanobis | 0.33 | 0.54 | 0.99 |
-| or_z_cusum | 0.04 | 0.54 | 0.98 |
-| or_z_cusum_stuck | 0.36 | 0.70 | 0.99 |
-| or_z_cusum_stuck_maha | 0.60 | 0.70 | 0.99 |
-| stuck | 0.33 | 0.18 | 0.39 |
-| vote2_z_cusum_maha | 0.04 | 0.54 | 0.75 |
-| zscore | 0.04 | 0.54 | 0.69 |
+| Model | bitnbolt_ems | bitnbolt_lms | bitnbolt_nfads | lettuce_tds | pond_ph_tds_temp |
+|---|---:|---:|---:|---:|---:|
+| cusum | 0.50 | 0.00 | 0.69 | 0.12 | 0.86 |
+| ewma | 0.68 | 0.40 | 0.68 | 0.39 | 0.63 |
+| hst | 0.24 | 0.27 | 0.35 | 0.04 | 0.50 |
+| mahalanobis | 0.84 | 0.33 | 0.78 | 0.54 | 0.75 |
+| or_cusum_mahalanobis | 0.92 | 0.33 | 0.94 | 0.54 | 0.99 |
+| or_z_cusum | 0.81 | 0.04 | 0.94 | 0.54 | 0.98 |
+| or_z_cusum_stuck | 0.86 | 0.36 | 0.96 | 0.70 | 0.99 |
+| or_z_cusum_stuck_maha | 0.95 | 0.60 | 0.97 | 0.70 | 0.99 |
+| stuck | 0.27 | 0.33 | 0.23 | 0.18 | 0.39 |
+| vote2_z_cusum_maha | 0.71 | 0.04 | 0.77 | 0.54 | 0.75 |
+| zscore | 0.65 | 0.04 | 0.75 | 0.54 | 0.69 |
 
 ## What this does not show
 
-These streams are not the BitnBolt nutrient and climate logs. Pump-aware dosing, EC, and the dead pH channel on the nutrient node are untested here. The pond file was published already restricted to a normal operating band, so the model never had to ignore raw dropouts during warm-up. The ESP32 sources implement the same recurrences in float32; the board itself was not flashed. Half-space trees are in the comparison. They are included in the C port only if they are the selected winner.
+The faults are still injected. The export has no labelled incident, so a hit is not a confirmed farm event. Multi-day gaps are not crossed, because a gap of days would look like a sudden change. The dead pH channel, the derived TDS value, the empty carbon-dioxide channel, and oxygen (mostly stuck at 0) are not in the scored channels. The pond file was published already restricted to a normal operating band. The ESP32 sources implement the same recurrences in float32; the board itself was not flashed. Half-space trees are in the comparison. They are included in the C port only if they are the selected winner.

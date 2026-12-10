@@ -13,8 +13,8 @@ Online detectors small enough for an ESP32. The comparison, the selected chart, 
 | `results/` | Scores, figure, and the paper text |
 | `data/public/` | Pond pH–TDS–temperature series and the lettuce TDS series |
 | `data/own/test.lms.csv` | Light-node log used in the scored run |
-| `data/own/test.nfads.csv` | Nutrient-node export. Not in the scored table yet |
-| `data/own/test.ems.csv` | Climate-node export. Not in the scored table yet |
+| `data/own/test.nfads.csv` | Nutrient-node export. EC and water temperature, continuous stretches |
+| `data/own/test.ems.csv` | Climate-node export. Air temperature, humidity, and pressure |
 | `data/own/sessions/` | Short side-by-side calibration logs |
 
 ## Run
