@@ -1,0 +1,15 @@
+{
+  "n_examples": 823,
+  "holdout_accuracy": 0.9320388349514563,
+  "model_path": "D:\\StartUps\\BitnBolt\\hydroponics ML\\models\\cascade\\stage2_rf.joblib",
+  "stage1": "ewma",
+  "stage2": "random_forest",
+  "why_not_isolation_forest": "EWMA won the TinyML comparison under a 2% false-alarm rule; Isolation Forest is kept only as an offline baseline in evaluate.py.",
+  "class_counts": {
+    "bias": 305,
+    "drift": 203,
+    "spike": 176,
+    "precision": 115,
+    "stuck": 24
+  }
+}

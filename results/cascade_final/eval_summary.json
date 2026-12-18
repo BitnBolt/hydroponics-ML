@@ -1,0 +1,11 @@
+{
+  "stage1_ewma_hit_rate": 0.6374223602484472,
+  "stage1_iforest_hit_rate": 0.4767080745341615,
+  "stage1_ewma_clean_far": 0.00763888211191673,
+  "stage1_iforest_clean_far": 0.2158657167050328,
+  "stage2_rf_accuracy_when_ewma_alarms": 0.9585870889159561,
+  "stage2_rules_accuracy_when_ewma_alarms": 0.702801461632156,
+  "n_planted_episodes": 1288,
+  "n_ewma_alarms_classified": 821,
+  "decision": "Keep EWMA as stage 1 (lower false alarms than Isolation Forest on this protocol). Keep Random Forest as stage 2 (higher type accuracy than hand rules)."
+}
